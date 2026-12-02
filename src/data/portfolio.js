@@ -26,7 +26,7 @@ export const portfolioData = {
     competitions: [
       { event: "Satria Data 2025", organizer: "Kemdiktisaintek RI", rank: "4th", qualifier: "nationally" },
       { event: "Satria Data 2026", organizer: "Kemdiktisaintek RI", rank: "Top 12", qualifier: "national finalist" },
-      { event: "Datathon 2025", organizer: "FASILKOM UI", rank: "Top 7", qualifier: "national finalist" },
+      { event: "Datathon 2025", organizer: "Universitas Indonesia", rank: "Top 7", qualifier: "national finalist" },
     ],
   },
   focusAreas: [
