@@ -219,7 +219,7 @@ function Metrics({ metrics }) {
       </div>
 
       <div className="metrics__competitions">
-        <h2>Competition results</h2>
+        <h2>Top achievements</h2>
         <dl className="metrics__results">
           {competitions.map(({ event, organizer, rank, qualifier }) => (
             <div key={event}>
