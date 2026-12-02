@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowUpRight,
   BriefcaseBusiness,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Images,
   Mail,
@@ -14,33 +17,59 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import BounceCards from "@/components/BounceCards/BounceCards.jsx";
-import CountUp from "@/components/CountUp/CountUp.jsx";
 import GithubIcon from "@/components/GithubIcon/GithubIcon.jsx";
 import LogoLoop from "@/components/LogoLoop/LogoLoop.jsx";
 import PillNav from "@/components/PillNav/PillNav.jsx";
 import ProjectModal from "@/components/ProjectModal/ProjectModal.jsx";
 import ScrollReveal from "@/components/ScrollReveal/ScrollReveal.jsx";
-import SpotlightCard from "@/components/SpotlightCard/SpotlightCard.jsx";
-import { portfolioData } from "./data/portfolio.js";
+import { getProjectImages, portfolioData } from "./data/portfolio.js";
 
 const STORAGE_KEY = "faaris-portfolio-data";
 
-function normalizePortfolioData(data) {
-  const metricDefaults = portfolioData.metrics.reduce((acc, metric) => {
-    acc[metric.label] = metric;
-    return acc;
-  }, {});
+function normalizeMetrics(savedMetrics) {
+  const defaults = portfolioData.metrics;
 
+  if (!Array.isArray(savedMetrics)) {
+    return {
+      gpa: { ...defaults.gpa, ...savedMetrics?.gpa },
+      competitions: Array.isArray(savedMetrics?.competitions)
+        ? savedMetrics.competitions.map((competition) => {
+            const event = competition.event === "Datathon UI 2025" ? "Datathon 2025" : competition.event;
+            const defaultCompetition = defaults.competitions.find((item) => item.event === event);
+            return { ...defaultCompetition, ...competition, event };
+          })
+        : defaults.competitions,
+    };
+  }
+
+  const legacyValue = (label) => {
+    const metric = savedMetrics.find((item) => item?.label === label);
+    if (!metric) return undefined;
+    if (typeof metric.countTo !== "number") return metric.value;
+    return `${metric.prefix || ""}${metric.countTo}${metric.suffix || ""}`;
+  };
+  const legacyRanks = {
+    "Satria Data 2025": legacyValue("National rank, Satria Data"),
+    "Datathon 2025": legacyValue("Datathon UI national finalist"),
+  };
+
+  return {
+    gpa: { ...defaults.gpa, value: legacyValue("GPA / 4.00") ?? defaults.gpa.value },
+    competitions: defaults.competitions.map((competition) => ({
+      ...competition,
+      rank: legacyRanks[competition.event] ?? competition.rank,
+    })),
+  };
+}
+
+function normalizePortfolioData(data) {
   return {
     ...portfolioData,
     ...data,
     profile: { ...portfolioData.profile, ...data.profile },
-    metrics: (data.metrics || portfolioData.metrics).map((metric) => ({
-      ...metricDefaults[metric.label],
-      ...metric,
-    })),
+    metrics: normalizeMetrics(data.metrics),
     focusAreas: data.focusAreas || portfolioData.focusAreas,
     profileImages: portfolioData.profileImages,
     projects: portfolioData.projects.map((project) => {
@@ -51,6 +80,7 @@ function normalizePortfolioData(data) {
         image: project.image,
         images: project.images,
         categories: project.categories,
+        featuredCaseStudy: project.featuredCaseStudy,
       };
     }),
     experience: data.experience || portfolioData.experience,
@@ -126,6 +156,7 @@ function Header({ onAdmin, theme, onToggleTheme }) {
 }
 
 function Hero({ data }) {
+  const reduceMotion = useReducedMotion();
   const heroRef = useRef(null);
   const [mousePos, setMousePos] = useState({ x: 0.5, y: 0.5 });
 
@@ -138,17 +169,6 @@ function Hero({ data }) {
     });
   };
 
-  const nameWords = data.profile.name.split(" ");
-
-  const wordVariants = {
-    initial: { opacity: 0, y: 40 },
-    animate: (i) => ({
-      opacity: 1,
-      y: 0,
-      transition: { delay: 0.2 + i * 0.12, duration: 0.7, ease: [0.22, 1, 0.36, 1] },
-    }),
-  };
-
   return (
     <main id="top" className="hero" ref={heroRef} onMouseMove={handleMouseMove}>
       <div
@@ -156,107 +176,62 @@ function Hero({ data }) {
         style={{ "--mx": mousePos.x, "--my": mousePos.y }}
         aria-hidden="true"
       />
-      <div className="hero__content">
-        <motion.div
-          className="hero__kicker"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
-          AI & Data Science Portfolio
-        </motion.div>
-        <h1>
-          {nameWords.map((word, i) => (
-            <motion.span
-              className="word"
-              key={word}
-              custom={i}
-              initial="initial"
-              whileInView="animate"
-              viewport={{ once: true }}
-              variants={wordVariants}
-            >
-              {word}{" "}
-            </motion.span>
-          ))}
-        </h1>
-        <motion.p
-          className="hero__role"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {data.profile.role}
-        </motion.p>
-        <motion.p
-          className="hero__blurb"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {data.profile.headline}
-        </motion.p>
-        <motion.div
-          className="hero__actions"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
+      <motion.div
+        className="hero__content"
+        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <h1>{data.profile.name}</h1>
+        <p className="hero__role">{data.profile.role}</p>
+        <p className="hero__blurb">{data.profile.headline}</p>
+        <div className="hero__actions">
           <a className="button button--primary" href="#projects">
             View Projects
           </a>
           <a className="button button--ghost" href={data.profile.cv} target="_blank" rel="noreferrer">
             Download CV
           </a>
-        </motion.div>
-        <motion.div
-          className="hero__focus"
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.7, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
+        </div>
+        <ul className="hero__focus" aria-label="Focus areas">
           {data.focusAreas.slice(0, 4).map((area) => (
-            <span key={area}>{area}</span>
+            <li key={area}>{area}</li>
           ))}
-        </motion.div>
-      </div>
-      <motion.aside
-        className="hero__photo-col"
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.2, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      >
+        </ul>
+      </motion.div>
+      <aside className="hero__photo-col">
         <img className="hero__photo" src={data.profile.image} alt={data.profile.name} />
-      </motion.aside>
+      </aside>
     </main>
   );
 }
 
 function Metrics({ metrics }) {
-  const parseMetric = (value) => {
-    const match = String(value).match(/(\d+(\.\d+)?)/);
-    return match ? Number(match[1]) : null;
-  };
+  const { gpa, competitions } = metrics;
 
   return (
     <section className="metrics" aria-label="Portfolio highlights">
-      {metrics.map((item, index) => (
-        <ScrollReveal as="div" className="metric" delay={index * 70} key={item.label}>
-          <strong>
-            {typeof item.countTo === "number" || parseMetric(item.value) !== null ? (
-              <CountUp
-                to={item.countTo ?? parseMetric(item.value)}
-                duration={2.1}
-                prefix={item.prefix || ""}
-                suffix={item.suffix || ""}
-              />
-            ) : (
-              item.value
-            )}
-          </strong>
-          <span>{item.label}</span>
-        </ScrollReveal>
-      ))}
+      <div className="metrics__gpa">
+        <p className="metrics__gpa-value">
+          <strong>{gpa.value}</strong> <span>/ {gpa.scale}</span>
+        </p>
+        <p className="metrics__gpa-label">GPA · {gpa.institution}</p>
+      </div>
+
+      <div className="metrics__competitions">
+        <h2>Competition results</h2>
+        <dl className="metrics__results">
+          {competitions.map(({ event, organizer, rank, qualifier }) => (
+            <div key={event}>
+              <dt>
+                {event}
+                {organizer && <small>by {organizer}</small>}
+              </dt>
+              <dd>{rank} {qualifier}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </section>
   );
 }
@@ -304,120 +279,325 @@ function About({ data }) {
 }
 
 export const PROJECT_GROUP_SLUGS = {
-  "featured": "Featured",
+  "all-projects": "All",
   "ai-deep-learning": "AI & Deep Learning",
   "forecasting-machine-learning": "Forecasting & Machine Learning",
   "ai-automation": "AI Automation",
   "data-engineering-analytics": "Data Engineering & Analytics",
 };
 
+const PROJECT_GROUPS = Object.values(PROJECT_GROUP_SLUGS);
+const GALLERY_PREVIEW_SIZE = 6;
+
 export function slugifyProjectGroup(group) {
   return Object.keys(PROJECT_GROUP_SLUGS).find(
     (slug) => PROJECT_GROUP_SLUGS[slug] === group
-  ) || "featured";
+  ) || "all-projects";
+}
+
+function projectGroupFromHash() {
+  const slug = window.location.hash.slice(1).toLowerCase();
+  return Object.hasOwn(PROJECT_GROUP_SLUGS, slug) ? PROJECT_GROUP_SLUGS[slug] : "All";
+}
+
+function ProjectImageCount({ count }) {
+  if (count < 2) return null;
+
+  return (
+    <span className="project-image-count" aria-hidden="true">
+      <Images size={13} />
+      {count}
+    </span>
+  );
+}
+
+function projectActionLabel(project, imageCount) {
+  return `View project ${project.title}${imageCount > 1 ? `, ${imageCount} images` : ""}`;
+}
+
+function FeaturedProject({ project, active, onOpen }) {
+  const caseStudy = project.featuredCaseStudy;
+  const imageCount = getProjectImages(project).length;
+
+  return (
+    <article className="featured-project" aria-hidden={!active} inert={!active}>
+      <figure>
+        <div className="project-cover">
+          <img
+            src={caseStudy.image}
+            alt={caseStudy.alt}
+            width={caseStudy.width}
+            height={caseStudy.height}
+            loading={active ? "eager" : "lazy"}
+            decoding="async"
+            draggable={false}
+          />
+          <ProjectImageCount count={imageCount} />
+        </div>
+        <figcaption>{caseStudy.caption}</figcaption>
+      </figure>
+
+      <div className="featured-project__copy">
+        <h3>{project.title}</h3>
+        <p>{caseStudy.summary}</p>
+        <p className="featured-project__result">{caseStudy.result}</p>
+        <button
+          className="featured-project__action"
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={projectActionLabel(project, imageCount)}
+          onClick={onOpen}
+        >
+          View project
+          <ArrowUpRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function FeaturedCarousel({ projects, onOpen }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const touchStart = useRef(null);
+  const didSwipe = useRef(false);
+  const lastIndex = projects.length - 1;
+
+  const move = (step) => {
+    setActiveIndex((index) => Math.max(0, Math.min(index + step, lastIndex)));
+  };
+
+  const startSwipe = (event) => {
+    didSwipe.current = false;
+    touchStart.current = event.touches.length === 1 ? event.touches[0] : null;
+  };
+
+  const finishSwipe = (event) => {
+    const start = touchStart.current;
+    const end = event.changedTouches[0];
+    touchStart.current = null;
+    if (!start || end.identifier !== start.identifier) return;
+
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+      didSwipe.current = true;
+      move(dx < 0 ? 1 : -1);
+    }
+  };
+
+  const handleSlideClick = (event, project) => {
+    if (didSwipe.current && event.detail > 0) return;
+    onOpen(event, project);
+  };
+
+  const handleNavigationKey = (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    move(event.key === "ArrowLeft" ? -1 : 1);
+  };
+
+  return (
+    <section id="featured" className="featured-work" aria-labelledby="featured-heading">
+      <div className="projects-heading featured-work__heading">
+        <h2 id="featured-heading">Featured Work</h2>
+        <div className="featured-work__toolbar">
+          <a className="projects-jump" href="#all-projects">
+            All Projects
+            <ArrowDown size={16} aria-hidden="true" />
+          </a>
+          <div
+            className="featured-carousel__navigation"
+            role="group"
+            aria-label="Featured project navigation"
+            onKeyDown={handleNavigationKey}
+          >
+            <button
+              className="featured-carousel__arrow"
+              type="button"
+              aria-label="Previous featured project"
+              aria-controls="featured-slides"
+              aria-disabled={activeIndex === 0}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft size={22} aria-hidden="true" />
+            </button>
+            <span className="featured-carousel__count" role="status">
+              {activeIndex + 1} / {projects.length}
+            </span>
+            <button
+              className="featured-carousel__arrow"
+              type="button"
+              aria-label="Next featured project"
+              aria-controls="featured-slides"
+              aria-disabled={activeIndex === lastIndex}
+              onClick={() => move(1)}
+            >
+              <ChevronRight size={22} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        id="featured-slides"
+        className="featured-carousel__viewport"
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch") didSwipe.current = false;
+        }}
+        onTouchStart={startSwipe}
+        onTouchEnd={finishSwipe}
+        onTouchCancel={() => { touchStart.current = null; }}
+      >
+        <div className="featured-carousel__track" style={{ transform: `translateX(-${activeIndex * 100}%)` }}>
+          {projects.map((project, index) => (
+            <FeaturedProject
+              key={project.title}
+              project={project}
+              active={activeIndex === index}
+              onOpen={(event) => handleSlideClick(event, project)}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function Projects({ projects }) {
-  const projectGroups = Object.values(PROJECT_GROUP_SLUGS);
-  const [activeGroup, setActiveGroup] = useState(() => {
-    const hash = window.location.hash.replace("#", "").toLowerCase();
-    return PROJECT_GROUP_SLUGS[hash] || projectGroups[0];
-  });
+  const [activeGroup, setActiveGroup] = useState(projectGroupFromHash);
   const [activeProject, setActiveProject] = useState(null);
-  const projectsForGroup = projects.filter((project) => (project.categories || ["Featured"]).includes(activeGroup));
-  const visibleProjects = projectsForGroup.slice(0, 6);
+  const [showAll, setShowAll] = useState(false);
+  const firstExpandedProject = useRef(null);
+  const featuredProjects = projects
+    .filter((project) => project.featuredCaseStudy)
+    .sort((a, b) => a.featuredCaseStudy.order - b.featuredCaseStudy.order);
+  const galleryProjects = [
+    ...projects.filter((project) => !project.featuredCaseStudy),
+    ...featuredProjects,
+  ];
+  const projectsByGroup = Object.fromEntries(PROJECT_GROUPS.map((group) => [
+    group,
+    group === "All" ? galleryProjects : galleryProjects.filter((project) => project.categories?.includes(group)),
+  ]));
+  const groupProjects = projectsByGroup[activeGroup];
+  const visibleProjects = showAll ? groupProjects : groupProjects.slice(0, GALLERY_PREVIEW_SIZE);
 
   const selectGroup = (group) => {
     setActiveGroup(group);
-    const slug = slugifyProjectGroup(group);
-    history.replaceState(null, "", group === projectGroups[0] ? window.location.pathname : `#${slug}`);
+    setShowAll(false);
+    window.history.replaceState(null, "", `#${slugifyProjectGroup(group)}`);
+  };
+
+  const openProject = (event, project) => {
+    event.currentTarget.focus({ preventScroll: true });
+    setActiveProject(project);
   };
 
   useEffect(() => {
-    const hash = window.location.hash.replace("#", "").toLowerCase();
-    if (PROJECT_GROUP_SLUGS[hash] && PROJECT_GROUP_SLUGS[hash] !== activeGroup) {
-      setActiveGroup(PROJECT_GROUP_SLUGS[hash]);
-      document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const scrollToCategory = () => {
+      const slug = window.location.hash.slice(1).toLowerCase();
+      if (!Object.hasOwn(PROJECT_GROUP_SLUGS, slug)) return;
+
+      setActiveGroup(projectGroupFromHash());
+      setShowAll(false);
+      document.getElementById("all-projects")?.scrollIntoView({ behavior: "instant" });
+    };
+
+    scrollToCategory();
+    window.addEventListener("hashchange", scrollToCategory);
+    return () => window.removeEventListener("hashchange", scrollToCategory);
   }, []);
 
-  return (
-    <section id="projects" className="section section--wide section--centered">
-      <div className="projects-panel">
-      <ScrollReveal className="section__heading">
-        <span className="eyebrow">Selected Work</span>
-        <h2>Proof, grouped by craft.</h2>
-      </ScrollReveal>
-      <ScrollReveal className="projects-hint" y={8}>
-        <p>Filter by area below, then click any project to read its full story with the technical details.</p>
-      </ScrollReveal>
-      <ScrollReveal className="project-tabs" y={12}>
-        {projectGroups.map((group) => (
-          <button
-            className={`project-tab ${group === "Featured" ? "is-featured" : ""} ${activeGroup === group ? "is-active" : ""}`}
-            type="button"
-            onClick={() => selectGroup(group)}
-            key={group}
-          >
-            <span>{group === "Featured" ? "★ Featured" : group}</span>
-            <small>{Math.min(projects.filter((project) => (project.categories || ["Featured"]).includes(group)).length, 6)}</small>
-          </button>
-        ))}
-      </ScrollReveal>
+  useLayoutEffect(() => {
+    if (showAll) firstExpandedProject.current?.focus();
+  }, [showAll]);
 
-      <div className="project-grid" key={activeGroup}>
-        {visibleProjects.map((project, index) => (
-            <ScrollReveal className="project-reveal" delay={100 + index * 80} duration={800} y={28} key={project.title}>
-            <SpotlightCard
-              className="project-card"
-              spotlightColor="rgba(16, 185, 129, 0.14)"
-              onClick={() => setActiveProject(project)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setActiveProject(project);
-                }
-              }}
-              role="button"
-              tabIndex={0}
-              aria-label={`Open story for ${project.title}`}
-            >
-              {project.image ? (
-                <div className="project-card__media">
-                  <img src={project.image} alt={`${project.title} preview`} loading="lazy" decoding="async" />
-                  {(project.images?.length || 0) > 1 ? (
-                    <span className="project-card__photo-count">
-                      <Images size={13} />
-                      {project.images.length}
+  return (
+    <div id="projects" className="section section--wide">
+      <div className="projects-panel">
+        <FeaturedCarousel projects={featuredProjects} onOpen={openProject} />
+
+        <section id="all-projects" className="projects-archive" aria-labelledby="all-projects-heading">
+          <div className="projects-heading">
+            <h2 id="all-projects-heading">All Projects</h2>
+            <span className="projects-count" aria-live="polite">
+              {groupProjects.length} {groupProjects.length === 1 ? "project" : "projects"}
+            </span>
+          </div>
+
+          <div className="project-tabs" role="group" aria-label="Filter projects by category">
+            {PROJECT_GROUPS.map((group) => (
+              <button
+                className="project-tab"
+                type="button"
+                aria-pressed={activeGroup === group}
+                aria-controls="project-gallery"
+                onClick={() => selectGroup(group)}
+                key={group}
+              >
+                {group === "Forecasting & Machine Learning" ? "Forecasting & ML" : group}
+              </button>
+            ))}
+          </div>
+
+          <ul id="project-gallery" className="project-grid">
+            {visibleProjects.map((project, index) => {
+              const imageCount = getProjectImages(project).length;
+              const resultId = project.resultHighlight ? `project-result-${index}` : undefined;
+
+              return (
+                <li key={project.title}>
+                  <button
+                    className="project-gallery-card"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={projectActionLabel(project, imageCount)}
+                    aria-describedby={resultId}
+                    onClick={(event) => openProject(event, project)}
+                    ref={index === GALLERY_PREVIEW_SIZE ? firstExpandedProject : undefined}
+                  >
+                    <span className="project-cover">
+                      <img
+                        src={project.featuredCaseStudy?.image || project.image || "/assets/project/project-placeholder.svg"}
+                        alt=""
+                        style={{ objectFit: project.imageFit }}
+                        width="480"
+                        height="270"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <ProjectImageCount count={imageCount} />
                     </span>
-                  ) : null}
-                </div>
-              ) : null}
-              <div className="project-card__top">
-                <span className="project-card__index">{String(index + 1).padStart(2, "0")}</span>
-                <span className="project-card__type">{project.type}</span>
-              </div>
-              <h3>{project.title}</h3>
-              <p className="project-card__badge">{project.badge}</p>
-              <p>{project.summary}</p>
-              <div className="project-card__stack">
-                <span className="project-card__stack-label">Stack</span>
-                <div className="stack-list">
-                  {project.stack.map((tech) => (
-                    <span key={tech}>{tech}</span>
-                  ))}
-                </div>
-              </div>
-              <span className="project-card__story-link">
-                Read the story
-                <ArrowUpRight size={15} />
-              </span>
-            </SpotlightCard>
-          </ScrollReveal>
-        ))}
+                    <span className="project-gallery-card__label">
+                      <strong>{project.title}</strong>
+                      {project.resultHighlight ? (
+                        <span className="project-gallery-card__result" id={resultId}>
+                          {project.resultHighlight}
+                        </span>
+                      ) : null}
+                      <span className="project-gallery-card__meta">
+                        {project.showBadgeInGallery ? project.badge : project.type}
+                      </span>
+                      <span className="project-gallery-card__action">
+                        View project
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          {visibleProjects.length < groupProjects.length ? (
+            <button className="button button--ghost projects-show-all" type="button" onClick={() => setShowAll(true)}>
+              Show all {groupProjects.length} projects
+            </button>
+          ) : null}
+        </section>
       </div>
-      </div>
+
       <ScrollReveal className="projects-cta">
         <a
           className="projects-cta__link"
@@ -435,7 +615,7 @@ function Projects({ projects }) {
           <ProjectModal project={activeProject} onClose={() => setActiveProject(null)} />
         ) : null}
       </AnimatePresence>
-    </section>
+    </div>
   );
 }
 
@@ -680,7 +860,12 @@ export default function App() {
     if ("scrollRestoration" in window.history) {
       window.history.scrollRestoration = "manual";
     }
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target) {
+      target.scrollIntoView({ behavior: "instant" });
+    } else if (!window.location.hash) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
   }, []);
 
   return (
